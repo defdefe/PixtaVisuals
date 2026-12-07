@@ -9,21 +9,26 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.12' }
-      - name: Unpack the newest zip if the project is not unpacked yet
+      - name: Find the project
         run: |
+          echo "--- files in the repository root:"
+          ls -la
           if [ ! -f build.gradle ] && [ ! -f PixtaVisuals/build.gradle ]; then
-            best=""; bt=0
+            best=""; bt=-1
             for f in *.zip; do
               [ -f "$f" ] || continue
+              echo "zip: $f"
+              unzip -l "$f" | grep -q 'build.gradle$' || { echo "  no build.gradle inside, skipped"; continue; }
               t=$(git log -1 --format=%ct -- "$f")
               if [ "${t:-0}" -ge "$bt" ]; then bt="${t:-0}"; best="$f"; fi
             done
+            [ -n "$best" ] || { echo "ERROR: no zip with the mod project in the repository root"; exit 1; }
             echo "using zip: $best"
-            [ -n "$best" ] || { echo "no zip in the repository root"; exit 1; }
             mkdir -p unpacked
             unzip -q -o "$best" -d unpacked
           fi
           GRADLE=$(find . -name build.gradle -not -path './.gradle/*' | awk '{print length, $0}' | sort -n | head -n1 | cut -d' ' -f2-)
+          [ -n "$GRADLE" ] || { echo "ERROR: build.gradle not found"; exit 1; }
           echo "project file: $GRADLE"
           echo "DIR=$(dirname "$GRADLE")" >> "$GITHUB_ENV"
       - run: gradle build -p "$DIR"
