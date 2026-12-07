@@ -5,16 +5,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o PixtaVisuals.zip
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
+        with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.12'
-      - run: gradle build -p PixtaVisuals
+        with: { gradle-version: '8.12' }
+      - name: Unpack the newest zip if the project is not unpacked yet
+        run: |
+          if [ ! -f build.gradle ] && [ ! -f PixtaVisuals/build.gradle ]; then
+            best=""; bt=0
+            for f in *.zip; do
+              [ -f "$f" ] || continue
+              t=$(git log -1 --format=%ct -- "$f")
+              if [ "${t:-0}" -ge "$bt" ]; then bt="${t:-0}"; best="$f"; fi
+            done
+            echo "using zip: $best"
+            [ -n "$best" ] || { echo "no zip in the repository root"; exit 1; }
+            mkdir -p unpacked
+            unzip -q -o "$best" -d unpacked
+          fi
+          GRADLE=$(find . -name build.gradle -not -path './.gradle/*' | awk '{print length, $0}' | sort -n | head -n1 | cut -d' ' -f2-)
+          echo "project file: $GRADLE"
+          echo "DIR=$(dirname "$GRADLE")" >> "$GITHUB_ENV"
+      - run: gradle build -p "$DIR"
       - uses: actions/upload-artifact@v4
         with:
           name: PixtaVisuals
-          path: PixtaVisuals/build/libs/*.jar
+          path: |
+            ${{ env.DIR }}/build/libs/*.jar
+            !${{ env.DIR }}/build/libs/*-sources.jar
